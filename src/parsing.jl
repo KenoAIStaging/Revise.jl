@@ -73,9 +73,18 @@ function parse_and_maybe_eval_source!(modexinfos::ModuleExprsInfos, src::Abstrac
     end
 end
 
+hastypegroup(ex::Expr) = isexpr(ex, :typegroup) || any(a -> a isa Expr && hastypegroup(a), ex.args)
+
 function process_ex!(mod_exprs_sigs::ModuleExprsInfos, ex::Expr, filename::AbstractString, mod::Module; mode::Symbol=:sigs)
     if isexpr(ex, :error) || isexpr(ex, :incomplete)
         return eval(ex)
+    end
+    if hastypegroup(ex)
+        # `typegroup` blocks (Julia 1.14+) cannot be diffed or re-evaluated at
+        # the expression level yet: re-running their resolution would replace
+        # the existing types and drop their methods. Refuse to process the file
+        # rather than corrupting tracked state.
+        error("Revise cannot process `typegroup` blocks (", filename, ")")
     end
     lastval = nothing
     for (mod, ex) in ExprSplitter(mod, ex)

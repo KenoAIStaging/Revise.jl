@@ -222,7 +222,16 @@ function track_subdir_from_git!(pkgdata::PkgData, subdir::AbstractString; commit
                 push!(modified_files, (pkgdata, rpath))
             end
             fi = FileInfo(fmod)
-            if !parse_and_maybe_eval_source!(fi.mod_exs_infos, src, file, fmod).success
+            parsed_ok = try
+                parse_and_maybe_eval_source!(fi.mod_exs_infos, src, file, fmod).success
+            catch err
+                # Julia's own sources may use syntax this process cannot reparse
+                # (e.g. `typegroup` blocks, whose syntax version is not visible
+                # to `Meta.parse`-style reparsing); skip such files rather than
+                # aborting tracking of the whole subdirectory
+                false
+            end
+            if !parsed_ok
                 @warn "failed to parse Git source text for $file"
             else
                 instantiate_sigs!(fi.mod_exs_infos)
