@@ -153,7 +153,18 @@ function is_with_oldtypename(@nospecialize(typlike), oldtypename::Core.TypeName)
     elseif is_typeeq(typlike)
         return is_with_oldtypename(typeeq_parameter(typlike), oldtypename)
     elseif typlike isa UnionAll
-        return is_with_oldtypename(typlike.body, oldtypename)
+        @static if isdefined(Core, :TypeVarRef)
+            # positional (de Bruijn) representation: walk the binder's bounds
+            # and the raw inner term. `typlike.body` is a compat property that
+            # substitutes a materialized TypeVar through the whole tree on
+            # every access; paying that on each binder of each signature makes
+            # whole-method-table scans catastrophically slow.
+            return is_with_oldtypename(getfield(typlike, :lb), oldtypename) ||
+                   is_with_oldtypename(getfield(typlike, :ub), oldtypename) ||
+                   is_with_oldtypename(getfield(typlike, :inner), oldtypename)
+        else
+            return is_with_oldtypename(typlike.body, oldtypename)
+        end
     elseif typlike isa Union
         return is_with_oldtypename(typlike.a, oldtypename) || is_with_oldtypename(typlike.b, oldtypename)
     elseif typlike isa TypeVar
